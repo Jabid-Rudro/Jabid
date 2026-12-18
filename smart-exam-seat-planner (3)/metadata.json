@@ -1,0 +1,8 @@
+{
+  "name": "Smart Exam Seat Planner",
+  "description": "University exam room seat layout management, live column-by-column availability tracking, and read-only student exam room lookup system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

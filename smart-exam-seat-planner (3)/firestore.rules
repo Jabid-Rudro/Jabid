@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == '251-35-261@diu.edu.bd';
+    }
+
+    function emailInviteId() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isInvitedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/admin_invites/$(emailInviteId()))
+        && get(/databases/$(database)/documents/admin_invites/$(emailInviteId())).data.email == request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        )
+        || isInvitedAdmin();
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 120));
+    }
+
+    // Entity validation blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'studentId', 'email', 'department', 'batch', 'section', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'studentId', 'email', 'department', 'batch', 'section', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.studentId is string && data.studentId.size() <= 32
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.department is string && data.department.size() <= 40
+        && data.batch is string && data.batch.size() <= 20
+        && data.section is string && data.section.size() <= 20
+        && data.role in ['student', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminInvite(data) {
+      return data.keys().hasAll(['id', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.id)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAcademicCatalog(data) {
+      return data.keys().hasAll(['departments', 'batches', 'sections', 'courses', 'isPublished', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['departments', 'batches', 'sections', 'courses', 'isPublished', 'updatedBy', 'updatedAt'])
+        && isValidStringList(data.departments, 50)
+        && isValidStringList(data.batches, 120)
+        && isValidStringList(data.sections, 50)
+        && isValidStringList(data.courses, 500)
+        && data.isPublished is bool
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamRoom(data, roomId) {
+      return data.keys().hasAll(['id', 'name', 'rows', 'columns', 'totalSeats', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'rows', 'columns', 'columnSeats', 'totalSeats', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id == roomId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.rows is int && data.rows >= 1 && data.rows <= 20
+        && data.columns is int && data.columns >= 1 && data.columns <= 20
+        && (
+          !('columnSeats' in data) || (
+            data.columnSeats is list
+            && data.columnSeats.size() == data.columns
+            && data.columnSeats[0] is int
+            && data.columnSeats[0] >= 1
+            && data.columnSeats[0] <= 20
+          )
+        )
+        && data.totalSeats is int
+        && (
+          (!('columnSeats' in data) && data.totalSeats == data.rows * data.columns) ||
+          ('columnSeats' in data && data.totalSeats >= data.columns && data.totalSeats <= data.rows * data.columns)
+        )
+        && data.isPublished is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data, examId) {
+      return data.keys().hasAll(['id', 'department', 'batch', 'section', 'course', 'examDate', 'examTime', 'roomIds', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'department', 'slot', 'batch', 'section', 'course', 'examDate', 'examTime', 'roomIds', 'roomSeats', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id == examId
+        && isValidId(data.id)
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 40
+        && (!('slot' in data) || (data.slot is string && data.slot in ['A', 'B', 'C', 'D']))
+        && data.batch is string && data.batch.size() >= 1 && data.batch.size() <= 20
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 20
+        && data.course is string && data.course.size() >= 1 && data.course.size() <= 120
+        && data.examDate is string && data.examDate.size() >= 4 && data.examDate.size() <= 20
+        && data.examTime is string && data.examTime.size() >= 2 && data.examTime.size() <= 40
+        && isValidStringList(data.roomIds, 20)
+        && (!('roomSeats' in data) || (data.roomSeats is map && data.roomSeats.size() <= 20 && data.roomSeats.keys().hasOnly(data.roomIds)))
+        && data.isPublished is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomSeatStatus(data, roomId) {
+      return data.keys().hasAll(['roomId', 'occupiedSeats', 'outOfUseSeats', 'isPublished', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'occupiedSeats', 'outOfUseSeats', 'isPublished', 'updatedBy', 'updatedAt'])
+        && data.roomId == roomId
+        && isValidId(data.roomId)
+        && isValidStringList(data.occupiedSeats, 400)
+        && isValidStringList(data.outOfUseSeats, 400)
+        && data.isPublished is bool
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection: PII strictly isolated to owner or admin
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'student' || isAdmin());
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'studentId', 'department', 'batch', 'section', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admins registry: only admins can read or manage
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isAdmin()
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // Email-keyed admin invites: only admins can read or manage
+    match /admin_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inviteId)
+        && isAdmin()
+        && isValidAdminInvite(incoming())
+        && incoming().id == inviteId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(inviteId) && isAdmin() && inviteId != emailInviteId();
+    }
+
+    // Academic dropdown catalog: published values readable by verified users, editable only by admins
+    match /catalogs/{catalogId} {
+      allow get: if isValidId(catalogId) && (isAdmin() || (isVerifiedUser() && resource.data.isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isValidId(catalogId)
+        && isAdmin()
+        && isValidAcademicCatalog(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(catalogId)
+        && isAdmin()
+        && isValidAcademicCatalog(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['departments', 'batches', 'sections', 'courses', 'isPublished', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(catalogId) && isAdmin();
+    }
+
+    // Exam rooms: published rooms readable by verified users, managed only by admins
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId) && (isAdmin() || (isVerifiedUser() && resource.data.isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isValidId(roomId)
+        && isAdmin()
+        && isValidExamRoom(incoming(), roomId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId)
+        && isAdmin()
+        && isValidExamRoom(incoming(), roomId)
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'rows', 'columns', 'columnSeats', 'totalSeats', 'isPublished', 'updatedAt']);
+      allow delete: if isValidId(roomId) && isAdmin();
+    }
+
+    // Scheduled exams: published exams readable by verified users, managed only by admins
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && (isAdmin() || (isVerifiedUser() && resource.data.isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isValidId(examId)
+        && isAdmin()
+        && isValidExam(incoming(), examId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(examId)
+        && isAdmin()
+        && isValidExam(incoming(), examId)
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['department', 'slot', 'batch', 'section', 'course', 'examDate', 'examTime', 'roomIds', 'roomSeats', 'isPublished', 'updatedAt']);
+      allow delete: if isValidId(examId) && isAdmin();
+    }
+
+    // Room seat status: published status readable by verified users, managed only by admins
+    match /seat_status/{roomId} {
+      allow get: if isValidId(roomId) && (isAdmin() || (isVerifiedUser() && resource.data.isPublished == true));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isValidId(roomId)
+        && isAdmin()
+        && isValidRoomSeatStatus(incoming(), roomId)
+        && incoming().updatedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/rooms/$(roomId)) ||
+          existsAfter(/databases/$(database)/documents/rooms/$(roomId))
+        );
+      allow update: if isValidId(roomId)
+        && isAdmin()
+        && isValidRoomSeatStatus(incoming(), roomId)
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['occupiedSeats', 'outOfUseSeats', 'isPublished', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(roomId) && isAdmin();
+    }
+  }
+}

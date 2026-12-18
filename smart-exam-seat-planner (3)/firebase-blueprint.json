@@ -1,0 +1,406 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and student academic profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "User full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "studentId": {
+          "type": "string",
+          "description": "University student ID (e.g. 251-35-261).",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "department": {
+          "type": "string",
+          "description": "Student department code.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "batch": {
+          "type": "string",
+          "description": "Student batch identifier.",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "section": {
+          "type": "string",
+          "description": "Student section identifier.",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"],
+          "description": "Access role assigned to user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "fullName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registry document identifying granted administrators.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Admin Firebase UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Admin email address.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of admin who granted access.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Email-keyed admin authorization invite allowing admins to grant access by university email.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Sanitized lowercase email key.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase university email granted admin access.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of admin who granted access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin invite was created."
+        }
+      },
+      "required": ["id", "email", "grantedBy", "createdAt"]
+    },
+    "AcademicCatalog": {
+      "title": "AcademicCatalog",
+      "description": "Admin-managed dropdown lists for departments, batches, sections, and courses.",
+      "type": "object",
+      "properties": {
+        "departments": {
+          "type": "array",
+          "description": "Allowed department codes."
+        },
+        "batches": {
+          "type": "array",
+          "description": "Allowed batch numbers."
+        },
+        "sections": {
+          "type": "array",
+          "description": "Allowed section names."
+        },
+        "courses": {
+          "type": "array",
+          "description": "Allowed course codes and titles."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Visibility flag for verified student queries."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of last admin editor.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of update."
+        }
+      },
+      "required": ["departments", "batches", "sections", "courses", "isPublished", "updatedBy", "updatedAt"]
+    },
+    "ExamRoom": {
+      "title": "ExamRoom",
+      "description": "University exam hall layout defined by rows and columns.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Room document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Room display name or number (e.g. AB4-502).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "rows": {
+          "type": "integer",
+          "description": "Number of seat rows (1-20)."
+        },
+        "columns": {
+          "type": "integer",
+          "description": "Number of seat columns (1-20)."
+        },
+        "columnSeats": {
+          "type": "array",
+          "description": "Per-column seat counts (length equals columns, each 1-20)."
+        },
+        "totalSeats": {
+          "type": "integer",
+          "description": "Computed total seats (sum of columnSeats or rows * columns)."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Visibility flag for verified student queries."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Admin UID who created the room.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["id", "name", "rows", "columns", "totalSeats", "isPublished", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Scheduled course examination linked to one or more exam rooms.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Exam document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "department": {
+          "type": "string",
+          "description": "Target department.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "slot": {
+          "type": "string",
+          "description": "Optional exam slot (A, B, C, D).",
+          "enum": ["A", "B", "C", "D"],
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "batch": {
+          "type": "string",
+          "description": "Target batch.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "section": {
+          "type": "string",
+          "description": "Target section.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "course": {
+          "type": "string",
+          "description": "Target course code and title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "examDate": {
+          "type": "string",
+          "description": "Exam date string (YYYY-MM-DD).",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "examTime": {
+          "type": "string",
+          "description": "Exam time window.",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "roomIds": {
+          "type": "array",
+          "description": "Assigned exam room IDs (max 20)."
+        },
+        "roomSeats": {
+          "type": "object",
+          "description": "Per-room selected seat keys (e.g. { roomId: ['1-1', '1-2'] }) assigned to this exam."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Visibility flag for verified student queries."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Admin UID who created the exam.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["id", "department", "batch", "section", "course", "examDate", "examTime", "roomIds", "isPublished", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RoomSeatStatus": {
+      "title": "RoomSeatStatus",
+      "description": "Per-room seat status overrides tracking occupied and out-of-use seats.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Referenced ExamRoom document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "occupiedSeats": {
+          "type": "array",
+          "description": "List of seat coordinates marked occupied (e.g. '1-2')."
+        },
+        "outOfUseSeats": {
+          "type": "array",
+          "description": "List of seat coordinates marked out of use (e.g. '3-4')."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Visibility flag for verified student queries."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Admin UID who updated seat status.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["roomId", "occupiedSeats", "outOfUseSeats", "isPublished", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user account profiles storing student identity and role."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Admin authorization registry documents."
+    },
+    "/admin_invites/{inviteId}": {
+      "schema": {
+        "$ref": "#/entities/AdminInvite"
+      },
+      "description": "Email-keyed admin authorization invites allowing admins to add new admins by email."
+    },
+    "/catalogs/{catalogId}": {
+      "schema": {
+        "$ref": "#/entities/AcademicCatalog"
+      },
+      "description": "Academic dropdown options for departments, batches, sections, and courses."
+    },
+    "/rooms/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/ExamRoom"
+      },
+      "description": "Exam rooms with row and column grid dimensions."
+    },
+    "/exams/{examId}": {
+      "schema": {
+        "$ref": "#/entities/Exam"
+      },
+      "description": "Scheduled exams linked to assigned room IDs."
+    },
+    "/seat_status/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/RoomSeatStatus"
+      },
+      "description": "Seat status arrays (occupiedSeats, outOfUseSeats) keyed by room ID."
+    }
+  }
+}
